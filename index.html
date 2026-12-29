@@ -41,7 +41,7 @@
 <li>Pause at the start of a clip using the slider. Tap Target, then the moving detail. Tap Reference, then a stationary detail in the same plane. Reference subtraction corrects translation only. Rotation, perspective and camera stabilization can distort results.</li>
 <li>For millimetres, use Measure span to select both ends of a known length in the same plane. Divide the resulting pixel length by its physical length in mm and enter that scale. The app reports displacement relative to the first frame.</li>
 <li>Run, save a baseline, then repeat with the same view, axis, load, duration and sampling conditions. Compare RMS around the mean. The demo uses generated images and deliberately added camera motion.</li></ol>
-<p>Frequency estimates use actual video playback timestamps and a sinusoidal fit. Slow-motion playback changes apparent frequency. Fast motion may appear slower through aliasing. Tracking can fail silently on repeating patterns. A strong peak is not a diagnosis.</p></details>
+<p>File analysis samples the video timeline at 30 Hz. Slower clips can repeat frames. Camera estimates use frame timestamps and a sinusoidal fit. Slow-motion playback changes apparent frequency. Fast motion may appear slower through aliasing. Tracking can fail silently on repeating patterns. A strong peak is not a diagnosis.</p></details>
 <footer>Experimental visual measurement only. Verify readings with a calibrated instrument before making safety or maintenance decisions. No video is saved by this app.</footer>
 <video id="video" muted playsinline></video>
 </main>
@@ -193,7 +193,7 @@ function draw(final=true){
   $('p2p').textContent=r?fmt(r.peak/scale):'—';$('rms').textContent=r?fmt(r.rms/scale):'—';
   $('freq').textContent=r?.freq?r.freq.toFixed(2):'—';
   $('signal').textContent=axis.toUpperCase()+' · '+unit;
-  $('samples').textContent=rows.length+' frames';$('rate').textContent=r?r.rate.toFixed(1)+' samples/s':'Waiting';
+  $('samples').textContent=rows.length+' samples';$('rate').textContent=r?r.rate.toFixed(1)+' samples/s':'Waiting';
   const series=rows.map(o=>[o.t,o[axis]/scale]),amp=Math.max(.01,...series.map(a=>Math.abs(a[1])))*1.08;
   graph('trace',series,r?.d||1,-amp,amp,'#6ce4bf','s');
   graph('spectrum',r?.bins||[],r?.bins.at(-1)?.[0]||1,0,1,'#ffb46b','Hz');
@@ -253,6 +253,27 @@ function finish(message,warn=false){
   running=false;if(mode==='file')vid.pause();
   $('scrub').disabled=false;$('run').textContent='Run measurement';configure();draw();notice(message,warn);
 }
+// Seek in sequence so a slow display cannot silently drop most of a file.
+let fileStart, fileIndex, fileLimit;
+function fileSample(){
+  if(!running||mode!=='file')return;
+  capture();
+  const elapsed=fileIndex/30;
+  if(!take(pixels(),elapsed)){
+    finish('Tracking lost. Earlier samples retained. Try a clearer feature.',true);
+    return;
+  }
+  if(fileIndex%10===0){
+    paint();draw(false);
+    notice('Reading clip at 30 Hz · '+elapsed.toFixed(1)+' / '+fileLimit.toFixed(1)+' s');
+  }
+  fileIndex++;
+  if(fileIndex/30>fileLimit||fileStart+fileIndex/30>=vid.duration-.0001){
+    paint();finish('Clip sampled at 30 Hz. Slower footage can repeat frames. Move the slider to run again.');
+    return;
+  }
+  vid.currentTime=fileStart+fileIndex/30;
+}
 function capture(){g.drawImage(vid,0,0,W,H)}
 function loop(token){
   if(token!==generation)return;
@@ -281,9 +302,19 @@ async function connect(file){
     if(token!==generation)return;
     size(vid.videoWidth,vid.videoHeight);ready=true;configure();capture();select('target');
     $('scrub').max=Number.isFinite(vid.duration)?Math.max(0,vid.duration-.03):0;$('scrub').value=0;
-    notice('Tap a high-contrast feature to set the target.');loop(token);
+    notice('Tap a high-contrast feature to set the target.');
+    if(file){
+      if(!Number.isFinite(vid.duration)||vid.duration<=0){
+        ready=false;configure();notice('Choose a file with a known duration.',true);return;
+      }
+      vid.currentTime=Math.min(.001,vid.duration/2);
+    }else loop(token);
   };
-  vid.onseeked=()=>{if(!running&&ready){capture();paint()}};
+  vid.onseeked=()=>{
+    if(token!==generation||!ready)return;
+    if(running&&mode==='file')fileSample();
+    else{capture();paint()}
+  };
   vid.onended=()=>{if(running)finish('End of clip. Move the slider to start again.')};
   try{
     if(file){url=URL.createObjectURL(file);vid.src=url}
@@ -295,7 +326,7 @@ async function connect(file){
   }catch{if(token===generation){demo();notice('Camera unavailable. Check permissions or open a video file.',true)}}
 }
 view.onclick=e=>{
-  if(!ready||running||mode==='demo')return;
+  if(!ready||running||vid.seeking||mode==='demo')return;
   const rect=view.getBoundingClientRect(),x=(e.clientX-rect.left)*W/rect.width,y=(e.clientY-rect.top)*H/rect.height;
   if(tool==='ruler'){
     if(!point){point={x,y};notice('Tap the other end of the known length.');paint();return}
@@ -312,11 +343,15 @@ $('run').onclick=async()=>{
   if(mode==='demo')return demoRun();
   if(running)return finish('Stopped. Review the captured frames.');
   if(!A)return notice('Choose the target first.',true);
-  if(!vid.requestVideoFrameCallback)return notice('Use a browser with video frame callbacks to avoid duplicate samples.',true);
-  if(vid.ended||vid.seeking)return notice('Choose a start frame and wait for it to load.',true);
+  if(mode==='camera'&&!vid.requestVideoFrameCallback)return notice('Use a browser with video frame callbacks to avoid duplicate samples.',true);
+  if(vid.ended||vid.seeking||(mode==='file'&&Math.abs(vid.currentTime-Number($('scrub').value))>.02))return notice('Choose a start frame and wait for it to load.',true);
   reset();point=null;start=lastSample=null;
   for(const m of [A,B])if(m){m.x0=m.x;m.y0=m.y}
   running=true;configure();$('run').textContent='Stop measurement';$('scrub').disabled=true;notice('Recording displacement…');
+  if(mode==='file'){
+    fileStart=vid.currentTime;fileIndex=0;fileLimit=+$('duration').value;
+    fileSample();return;
+  }
   try{await vid.play()}catch{finish('Playback failed. Try another video.',true)}
 };
 $('scrub').oninput=()=>{A=B=point=null;reset();vid.currentTime=+$('scrub').value;notice('Choose a target on the new frame.')};
