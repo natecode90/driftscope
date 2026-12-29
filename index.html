@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DriftScope · Optical motion lab</title>
+<style>
+*{box-sizing:border-box}body{background:#101518;color:#e9f0ee;margin:0;font:15px/1.5 system-ui,sans-serif;--mint:#6ce4bf;--line:#324044;--soft:#adbbbd;--amber:#ffb46b;color-scheme:dark}header,main{max-width:1360px;margin:auto;padding:20px 4%}header,.flex,.between,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.between{justify-content:space-between}header{border-bottom:1px solid var(--line)}.logo{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:750;letter-spacing:-1px}.logo svg{color:var(--mint)}small,.eyebrow,.mono,th{font:12px/1.5 ui-monospace,monospace;color:var(--soft);letter-spacing:.02em}.eyebrow{text-transform:uppercase;letter-spacing:.12em}.mint{color:var(--mint)}.orange{color:var(--amber)}h1{font-size:clamp(30px,4vw,51px);letter-spacing:-.055em;line-height:1.08;margin:14px 0}h2,h3{font-size:16px;letter-spacing:-.02em;margin:0}p{margin:5px 0 14px;color:var(--soft)}button,input,select,.btn{font:inherit;background:#202a2e;border:1px solid #405055;color:inherit;border-radius:8px;padding:9px 12px;min-height:42px;max-width:100%}button,.btn{cursor:pointer;font-size:14px;font-weight:600}button:disabled{opacity:.44;cursor:default}button:hover:not(:disabled),.btn:hover{border-color:var(--mint)}.primary{background:var(--mint);color:#0e2923;border-color:transparent}.active{border-color:var(--mint);color:var(--mint);background:#203b35}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber)}.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:start;margin:22px 0}.card{border:1px solid var(--line);background:#171e22;border-radius:15px;overflow:hidden;min-width:0}.pad{padding:17px}.stage{position:relative;background:#090e10}canvas{display:block;width:100%}#view{cursor:crosshair;touch-action:manipulation}#badge{position:absolute;top:10px;left:12px;padding:4px 9px;background:#0e1417e6;color:var(--mint);border-radius:5px;pointer-events:none}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;border-bottom:1px solid var(--line)}.stats strong{display:block;font-size:clamp(23px,2.3vw,34px);letter-spacing:-.05em;font-variant-numeric:tabular-nums}.stats small{display:block}.chart{margin:10px 0 0;height:144px}.sub{border-top:1px solid var(--line)}.hint{font-size:13px;margin:10px 0 0;min-height:20px}.control{display:grid;grid-template-columns:1fr 1fr;gap:12px}.control label{font-size:13px;color:#c4cece}.control input,.control select{width:100%;display:block;margin-top:5px;color:white;font-size:16px;min-width:0}.control>*{min-width:0}.status{border-left:3px solid var(--mint);padding:8px 12px;background:#1b302c;font-size:13px;margin-top:12px}.warn{border-color:var(--amber);background:#392e23;color:#ffce99}details{padding:15px 0;color:#bccacc;font-size:14px}summary{font-weight:650;cursor:pointer;color:white}li{padding:4px}footer{color:var(--soft);font-size:13px;padding:10px 0 22px}.compare{display:flex;gap:14px;flex-wrap:wrap;align-items:center}.compare p{flex:1 1 280px;margin:0}.flex>*{flex:auto}#intro{max-width:700px}.legend{display:inline-block;border-radius:50%;width:8px;height:8px;background:currentColor;margin-right:4px}video{position:fixed;bottom:0;left:0;width:1px;height:1px;opacity:.001;pointer-events:none}#scrub{width:100%;accent-color:var(--mint);padding:0}button[hidden],div[hidden]{display:none}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.pad{padding:14px}main,header{padding:14px 4%}.stats{gap:6px}.stats small{font-size:11px}nav{gap:6px}button{padding:9px;font-size:13px}.logo{font-size:20px}.chart{height:128px}.eyebrow{font-size:10px}}
+</style>
+<header><div class="logo"><svg width="36" height="30" viewBox="0 0 36 30" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M1 16H8L12 4L18 26L24 8L28 16H35"/></svg>DriftScope</div><span class="eyebrow mint">Optical motion lab / 01</span></header>
+<main>
+<h1>See the shake. Measure the fix.</h1>
+<p id="intro">Track a detail in a video, isolate it from camera movement and compare vibration before and after an adjustment. Processing stays in this browser.</p>
+<nav><button id="example" class="active">Demo rig</button><button id="open">Open video</button><input type="file" accept="video/*" hidden id="file"><button id="camera">Use camera</button><button id="stop" hidden>Disconnect</button></nav>
+<div class="grid">
+<section class="card">
+<div class="pad between"><h2 id="source">Demo · motor mount</h2><span class="mono" id="quality"></span></div>
+<div class="stage"><canvas id="view" width="640" height="360" aria-label="Tracking view. Select a target or stationary reference by tapping an image feature."></canvas><small id="badge">SIMULATED</small></div>
+<div class="pad">
+<div id="seek" hidden><input id="scrub" type="range" min="0" step=".01" value="0" aria-label="Video start time"></div>
+<div class="flex"><button id="target" class="active">① Target</button><button id="reference">② Reference</button><button id="remove">Clear reference</button></div>
+<p class="hint" id="guide">Tap a distinctive corner on the moving part. Optionally mark a fixed feature to subtract camera translation.</p>
+<div class="status" id="notice" role="status">Ready</div>
+</div>
+<div class="pad sub">
+<div class="control"><label id="presetLabel">Simulated condition<select id="preset"><option value="6">Loose mount</option><option value="1.5">Braced mount</option></select></label>
+<label>Signal axis<select id="axis"><option value="x">Horizontal · X</option><option value="y">Vertical · Y</option></select></label>
+<label>Scale · optional<input type="number" id="scale" min="0.001" max="100000" step="any" placeholder="Pixels per mm"></label>
+<label>Recording limit<select id="duration"><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="15">15 seconds</option></select></label></div>
+<p class="hint">Scale uses the displayed processing resolution, <span id="res"></span>. Leave blank for pixels. <button id="ruler">Measure span</button></p>
+<div class="flex" style="margin-top:14px"><button id="run" class="primary">Run measurement</button><button id="clear">Reset trace</button></div></div>
+</section>
+<section class="card">
+<div class="stats pad"><div><small>Peak to peak</small><strong id="p2p">—</strong><small class="unit">px</small></div><div><small>RMS motion</small><strong class="mint" id="rms">—</strong><small class="unit">px</small></div><div><small>Dominant</small><strong id="freq">—</strong><small>Hz</small></div></div>
+<div class="pad"><div class="between"><h2>Displacement</h2><small class="mint" id="signal">X · px</small></div><canvas class="chart" id="trace" aria-label="Displacement over time"></canvas><div class="between"><small id="samples"></small><small id="rate"></small></div></div>
+<div class="pad sub"><div class="between"><h2>Frequency scan</h2><small class="orange">Relative power</small></div><canvas class="chart" id="spectrum" aria-label="Relative spectral power by frequency"></canvas><p id="confidence" class="hint"></p></div>
+<div class="pad sub"><div class="between"><h2>Before / after</h2><button id="pin">Save baseline</button></div><p id="comparison" class="hint"></p><div class="flex" style="margin-top:14px"><button id="compareDemo">Try braced mount</button><button id="export">Export CSV</button><button id="forget" hidden>Clear baseline</button></div></div>
+</section></div>
+<details><summary>How to get useful measurements</summary>
+<ol><li>Record a stationary view under steady light. Keep the camera clear of moving equipment. Use a tripod and a high frame rate. Choose an existing high-contrast feature or a marker placed while the equipment is off.</li>
+<li>Pause at the start of a clip using the slider. Tap Target, then the moving detail. Tap Reference, then a stationary detail in the same plane. Reference subtraction corrects translation only. Rotation, perspective and camera stabilization can distort results.</li>
+<li>For millimetres, use Measure span to select both ends of a known length in the same plane. Divide the resulting pixel length by its physical length in mm and enter that scale. The app reports displacement relative to the first frame.</li>
+<li>Run, save a baseline, then repeat with the same view, axis, load, duration and sampling conditions. Compare RMS around the mean. The demo uses generated images and deliberately added camera motion.</li></ol>
+<p>Frequency estimates use actual video playback timestamps and a sinusoidal fit. Slow-motion playback changes apparent frequency. Fast motion may appear slower through aliasing. Tracking can fail silently on repeating patterns. A strong peak is not a diagnosis.</p></details>
+<footer>Experimental visual measurement only. Verify readings with a calibrated instrument before making safety or maintenance decisions. No video is saved by this app.</footer>
+<video id="video" muted playsinline></video>
+</main>
+<script id="engine">
+'use strict';
+function gray(rgba){
+  const a=new Uint8Array(rgba.length/4);
+  for(let i=0,j=0;i<a.length;i++,j+=4)a[i]=(rgba[j]*3+rgba[j+1]*6+rgba[j+2])/10;
+  return a;
+}
+function marker(data,w,h,x,y){
+  x=Math.round(x);y=Math.round(y);
+  if(x<13||y<13||x>=w-13||y>=h-13)throw Error('Choose a point farther from the edge.');
+  const offsets=[],values=[];
+  for(let b=-12;b<=12;b+=2)for(let a=-12;a<=12;a+=2){
+    offsets.push(b*w+a);values.push(data[(y+b)*w+x+a]);
+  }
+  const n=values.length,avg=values.reduce((a,b)=>a+b)/n;
+  const norm=Math.sqrt(values.reduce((a,b)=>a+(b-avg)**2,0));
+  if(norm<9*Math.sqrt(n))throw Error('Not enough contrast. Pick a textured corner.');
+  return {x,y,x0:x,y0:y,w,h,offsets,weights:values.map(v=>(v-avg)/norm)};
+}
+function track(m,data){
+  const {w,h,offsets,weights}=m,n=offsets.length;
+  function score(x,y){
+    if(x<12||y<12||x>=w-12||y>=h-12)return -2;
+    let sum=0,sq=0,dot=0;
+    for(let i=0;i<n;i++){
+      const v=data[y*w+x+offsets[i]];
+      sum+=v;sq+=v*v;dot+=weights[i]*v;
+    }
+    const energy=sq-sum*sum/n;
+    return energy>1?dot/Math.sqrt(energy):-1;
+  }
+  let best=-2,x=Math.round(m.x),y=Math.round(m.y);
+  function scan(cx,cy,r,step){
+    for(let j=cy-r;j<=cy+r;j+=step)for(let i=cx-r;i<=cx+r;i+=step){
+      const s=score(i,j);
+      if(s>best){best=s;x=i;y=j}
+    }
+  }
+  scan(x,y,14,2);scan(x,y,2,1);
+  if(best<.72)return null;
+  function offset(a,b){
+    const d=2*(a+b-2*best);
+    return a< -1||b< -1||d>=-1e-7?0:Math.max(-.5,Math.min(.5,(a-b)/d));
+  }
+  m.x=x+offset(score(x-1,y),score(x+1,y));
+  m.y=y+offset(score(x,y-1),score(x,y+1));
+  return {x:m.x-m.x0,y:m.y-m.y0,q:Math.min(1,best)};
+}
+function measure(rows,axis){
+  if(rows.length<2)return null;
+  const t=rows.map(r=>r.t-rows[0].t),v=rows.map(r=>r[axis]),n=t.length,d=t[n-1];
+  if(!(d>0)||t.some((x,i)=>i&&x<=t[i-1]))return null;
+  const mean=v.reduce((a,b)=>a+b)/n,y=v.map(a=>a-mean),energy=y.reduce((a,b)=>a+b*b,0);
+  const rate=(n-1)/d,gap=Math.max(...t.slice(1).map((x,i)=>x-t[i]));
+  const result={rate,d,gap,peak:Math.max(...v)-Math.min(...v),rms:Math.sqrt(energy/n),bins:[],freq:null,power:0};
+  if(n<16||d<.5||result.rms<.08||gap>3.5/rate)return result;
+  // Fit sine, cosine and a floating intercept at every trial frequency.
+  for(let k=10;k<=Math.min(1600,Math.floor(2*(n-1)));k++){
+    const f=k/(5*d);
+    let c=0,s=0,cc=0,ss=0,cs=0,yc=0,ys=0;
+    for(let i=0;i<n;i++){
+      const a=2*Math.PI*f*t[i],u=Math.cos(a),z=Math.sin(a);
+      c+=u;s+=z;cc+=u*u;ss+=z*z;cs+=u*z;yc+=u*y[i];ys+=z*y[i];
+    }
+    cc-=c*c/n;ss-=s*s/n;cs-=c*s/n;
+    const det=cc*ss-cs*cs;
+    const p=det<1e-9?0:Math.max(0,Math.min(1,(ss*yc*yc+cc*ys*ys-2*cs*yc*ys)/(det*energy)));
+    result.bins.push([f,p]);
+    if(p>result.power){result.freq=f;result.power=p}
+  }
+  if(result.power<.35)result.freq=null;
+  return result;
+}
+</script>
+<script>
+const $=id=>document.getElementById(id),view=$('view'),ctx=view.getContext('2d'),frame=document.createElement('canvas'),g=frame.getContext('2d',{willReadFrequently:true}),vid=$('video');
+let W,H,mode='demo',rows=[],A,B,base=null,tool='target',point=null,stream,url,running=false,generation=0,ready=false,start,raf,lastSample;
+const notice=(text,warn=false)=>{$('notice').textContent=text;$('notice').className='status'+(warn?' warn':'')};
+function size(w,h){
+  const ratio=Math.min(1,640/Math.max(w,h));
+  W=frame.width=view.width=Math.round(w*ratio);H=frame.height=view.height=Math.round(h*ratio);
+  $('res').textContent=W+' × '+H+' px';
+}
+function rig(t){
+  g.fillStyle='#10171a';g.fillRect(0,0,W,H);
+  g.save();g.translate(3*Math.sin(t*2*Math.PI),2*Math.sin(4*Math.PI*t));
+  function block(x,y,w,h,color,r=4){
+    g.fillStyle=color;g.beginPath();g.roundRect(x,y,w,h,r);g.fill();
+  }
+  function disc(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
+  function steel(x,y,w,h){
+    const grad=g.createLinearGradient(0,y,0,y+h);
+    ['#acb7b8','#64767a','#354548','#222c30'].forEach((v,i)=>grad.addColorStop(i/3,v));
+    block(x,y,w,h,grad,8);
+  }
+  function bolt(x,y){
+    disc(x,y,12,'#182326');disc(x,y,9,'#b5c0bf');disc(x,y,6,'#526369');block(x-5,y-2,10,4,'#172326',0);
+  }
+  function dot(x,y){
+    block(x-16,y-16,32,32,'#f9f6e9',1);
+    block(x-14,y-14,14,14,'#102127',0);block(x,y,14,14,'#102127',0);
+  }
+  for(let i=0;i<650;i+=32)block(i,0,1,370,'#243036',0);
+  for(let i=0;i<380;i+=32)block(0,i,650,1,'#243036',0);
+  steel(40,266,560,64);bolt(66,298);bolt(575,298);dot(118,298);
+  g.font='bold 13px monospace';g.fillStyle='#dce5de';g.fillText('FIXED BASE    /    R-01',158,302);
+  for(const x of [185,410]){block(x,224,70,42,'#141c1d');for(let i=0;i<4;i++)block(x,228+i*10,70,5,'#d79446')}
+  g.translate(+$('preset').value*Math.sin(2*Math.PI*5*t),+$('preset').value*.45*Math.sin(2*Math.PI*3*t));
+  steel(135,201,388,31);steel(164,72,299,138);steel(452,121,114,36);
+  for(let x=180;x<401;x+=15)steel(x,66,9,148);
+  disc(427,140,86,'#172328');disc(427,140,79,'#718285');disc(427,140,71,'#233238');disc(427,140,54,'#45585d');
+  for(let i=0;i<10;i++){g.save();g.translate(427,140);g.rotate(i*Math.PI/5);block(-6,31,12,20,'#172326');g.restore()}
+  for(const [x,y] of [[427,79],[427,201],[366,140],[488,140]])bolt(x,y);
+  block(197,99,136,82,'#162329');block(206,110,6,58,'#f0b067');g.fillStyle='#d3dedb';g.font='bold 16px monospace';g.fillText('DS / 05',224,138);g.font='11px monospace';g.fillText('TEST MOTOR',224,156);
+  dot(427,140);g.restore();
+}
+function pixels(){return gray(g.getImageData(0,0,W,H).data)}
+function paint(){
+  ctx.drawImage(frame,0,0);
+  for(const [m,col,label] of [[A,'#6ce4bf','1'],[B,'#ffb46b','2'],[point,'#fff','+']]){
+    if(!m)continue;
+    const {x,y}=m;
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.strokeRect(x-20,y-20,40,40);
+    ctx.fillStyle=col;ctx.fillRect(x-20,y-38,19,18);ctx.fillStyle='#111';ctx.font='bold 14px monospace';ctx.fillText(label,x-15,y-24);
+  }
+}
+function graph(id,points,maxX,lo,hi,color,suffix){
+  const c=$(id),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;
+  c.width=w*2;c.height=h*2;
+  const d=c.getContext('2d');d.scale(2,2);d.font='11px monospace';d.fillStyle='#9babad';d.strokeStyle='#334247';
+  for(let i=0;i<=4;i++){
+    const y=10+(h-36)*i/4;
+    d.beginPath();d.moveTo(50,y);d.lineTo(w-8,y);d.stroke();
+    if(i%2===0)d.fillText((hi-(hi-lo)*i/4).toFixed(2),1,y+4);
+  }
+  if(!points.length)return;
+  d.fillText('0',50,h-5);d.textAlign='right';d.fillText(maxX.toFixed(1)+' '+suffix,w-8,h-5);
+  d.strokeStyle=color;d.lineWidth=1.8;d.beginPath();
+  for(const [x,y] of points)d.lineTo(50+x/maxX*(w-58),10+(hi-y)/(hi-lo)*(h-36));d.stroke();
+}
+function draw(final=true){
+  if(!$('scale').validity.valid){$('scale').value=''}
+  const axis=$('axis').value,scale=+$('scale').value||1,unit=$('scale').value?'mm':'px';
+  const r=measure(rows,axis),fmt=v=>v.toFixed(unit==='px'?2:3);
+  document.querySelectorAll('.unit').forEach(el=>el.textContent=unit);
+  $('p2p').textContent=r?fmt(r.peak/scale):'—';$('rms').textContent=r?fmt(r.rms/scale):'—';
+  $('freq').textContent=r?.freq?r.freq.toFixed(2):'—';
+  $('signal').textContent=axis.toUpperCase()+' · '+unit;
+  $('samples').textContent=rows.length+' frames';$('rate').textContent=r?r.rate.toFixed(1)+' samples/s':'Waiting';
+  const series=rows.map(o=>[o.t,o[axis]/scale]),amp=Math.max(.01,...series.map(a=>Math.abs(a[1])))*1.08;
+  graph('trace',series,r?.d||1,-amp,amp,'#6ce4bf','s');
+  graph('spectrum',r?.bins||[],r?.bins.at(-1)?.[0]||1,0,1,'#ffb46b','Hz');
+  $('confidence').textContent=!r?'Run a measurement to inspect the trace.':r.freq?
+    'Strongest sine fit explains '+Math.round(r.power*100)+'% of variation. Frequency resolution ≈ '+(1/r.d).toFixed(2)+' Hz.':
+    'No reliable peak. Check motion, recording length and gaps between frames.';
+  const valid=r&&final&&!running&&$('scale').validity.valid;
+  $('export').disabled=!valid;$('pin').disabled=!valid||r.rms<.08;
+  $('forget').hidden=!base;$('compareDemo').hidden=mode!=='demo';
+  $('comparison').textContent=!base?'Save a run to compare the next recording. Baselines last until this page closes.':
+    'Baseline '+base.axis.toUpperCase()+' RMS '+base.value.toFixed(3)+' '+base.unit+'. '+(!valid?'Waiting for a second run.':
+    base.unit!==unit||base.axis!==axis||base.ref!==!!B||base.demo!==(mode==='demo')?'Match units, axis, reference mode and source type.':
+    (unit==='px'&&base.size!==W+'x'+H)?'Use the same resolution or calibrate both runs.':
+    (100*(r.rms/scale/base.value-1)).toFixed(1)+'% RMS change. Compare equivalent setups only.');
+}
+function pin(){
+  const r=measure(rows,$('axis').value);if(!r||r.rms<.08)return;
+  base={axis:$('axis').value,unit:$('scale').value?'mm':'px',ref:!!B,demo:mode==='demo',size:W+'x'+H,value:r.rms/(+$('scale').value||1)};draw();
+}
+function reset(){rows=[];$('quality').textContent='';draw()}
+function take(data,t){
+  const a=track(A,data),b=B?track(B,data):{x:0,y:0,q:1};
+  if(!a||!b)return false;
+  rows.push({t,x:a.x-b.x,y:a.y-b.y,q:Math.min(a.q,b.q)});
+  $('quality').textContent='Match '+Math.round(rows.at(-1).q*100)+'%';return true;
+}
+function select(toolName){
+  tool=toolName;point=null;
+  for(const id of ['target','reference','ruler'])$(id).classList.toggle('active',id===tool);
+  paint();
+}
+function demoRun(){
+  reset();rig(0);const data=pixels();
+  A=marker(data,W,H,427,140);B=marker(data,W,H,118,298);
+  for(let i=0;i<=30*+$('duration').value;i++){
+    rig(i/30);if(!take(pixels(),i/30)){notice('Demo tracking lost.',true);break}
+  }
+  paint();draw();notice('Simulated input · 5 Hz horizontal, 3 Hz vertical. The fixed marker removes added camera shake.');
+}
+function configure(){
+  $('example').classList.toggle('active',mode==='demo');$('presetLabel').hidden=mode!=='demo';
+  $('seek').hidden=mode!=='file';$('stop').hidden=mode!=='camera';
+  $('badge').textContent={demo:'SIMULATED',camera:'CAMERA',file:'VIDEO'}[mode];
+  $('source').textContent={demo:'Demo · motor mount',camera:'Live preview',file:'Recorded clip'}[mode];
+  $('run').disabled=!ready;$('remove').disabled=$('ruler').disabled=$('target').disabled=$('reference').disabled=mode==='demo'||!ready||running;
+  $('guide').textContent=mode==='demo'?'① Moving motor   ·   ② Fixed base. Try the braced mount to compare.':'Tap a distinctive moving corner. Optionally mark a fixed feature to subtract camera translation.';
+}
+function release(){
+  generation++;running=false;ready=false;cancelAnimationFrame(raf);vid.pause();
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  vid.onloadeddata=vid.onseeked=vid.onended=vid.onerror=null;vid.srcObject=null;vid.removeAttribute('src');vid.load();
+  if(url)URL.revokeObjectURL(url);url=null;A=B=point=null;reset();
+  $('scale').value='';$('run').textContent='Run measurement';$('scrub').disabled=false;
+}
+function demo(){release();mode='demo';size(640,360);ready=true;configure();select('target');demoRun()}
+function finish(message,warn=false){
+  running=false;if(mode==='file')vid.pause();
+  $('scrub').disabled=false;$('run').textContent='Run measurement';configure();draw();notice(message,warn);
+}
+function capture(){g.drawImage(vid,0,0,W,H)}
+function loop(token){
+  if(token!==generation)return;
+  function update(time){
+    if(token!==generation)return;
+    if(ready&&vid.readyState>=2&&(running||mode==='camera')){
+      capture();
+      if(running&&(lastSample===null||time>lastSample)){
+        if(start===null)start=time;lastSample=time;
+        if(!take(pixels(),time-start))finish('Tracking lost. Only earlier frames are retained. Pick a clearer target.',true);
+        else if(time-start>=+$('duration').value||rows.length>=1800)finish('Measurement complete. Check the trace for tracking jumps.');
+        else if(rows.length%10===0)draw(false);
+      }
+      paint();
+    }
+    loop(token);
+  }
+  if(vid.requestVideoFrameCallback)vid.requestVideoFrameCallback((_,meta)=>update(meta.mediaTime));
+  else raf=requestAnimationFrame(()=>update(vid.currentTime));
+}
+async function connect(file){
+  release();const token=generation;mode=file?'file':'camera';configure();notice('Opening source…');
+  ctx.clearRect(0,0,W,H);
+  vid.onerror=()=>{if(token===generation){ready=false;finish('Cannot decode this source. Try another clip.',true)}};
+  vid.onloadeddata=()=>{
+    if(token!==generation)return;
+    size(vid.videoWidth,vid.videoHeight);ready=true;configure();capture();select('target');
+    $('scrub').max=Number.isFinite(vid.duration)?Math.max(0,vid.duration-.03):0;$('scrub').value=0;
+    notice('Tap a high-contrast feature to set the target.');loop(token);
+  };
+  vid.onseeked=()=>{if(!running&&ready){capture();paint()}};
+  vid.onended=()=>{if(running)finish('End of clip. Move the slider to start again.')};
+  try{
+    if(file){url=URL.createObjectURL(file);vid.src=url}
+    else{
+      const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+      if(token!==generation){s.getTracks().forEach(t=>t.stop());return}
+      stream=s;vid.srcObject=s;await vid.play();
+    }
+  }catch{if(token===generation){demo();notice('Camera unavailable. Check permissions or open a video file.',true)}}
+}
+view.onclick=e=>{
+  if(!ready||running||mode==='demo')return;
+  const rect=view.getBoundingClientRect(),x=(e.clientX-rect.left)*W/rect.width,y=(e.clientY-rect.top)*H/rect.height;
+  if(tool==='ruler'){
+    if(!point){point={x,y};notice('Tap the other end of the known length.');paint();return}
+    const distance=Math.hypot(point.x-x,point.y-y);
+    notice('Span: '+distance.toFixed(2)+' px. Divide by the length in mm to obtain pixels per mm.');select('target');return;
+  }
+  try{
+    const m=marker(pixels(),W,H,x,y);reset();
+    if(tool==='target')A=m;else B=m;
+    notice(A?'Target set. Start when ready.':'Reference set. Choose a target.');paint();
+  }catch(err){notice(err.message,true)}
+};
+$('run').onclick=async()=>{
+  if(mode==='demo')return demoRun();
+  if(running)return finish('Stopped. Review the captured frames.');
+  if(!A)return notice('Choose the target first.',true);
+  if(!vid.requestVideoFrameCallback)return notice('Use a browser with video frame callbacks to avoid duplicate samples.',true);
+  if(vid.ended||vid.seeking)return notice('Choose a start frame and wait for it to load.',true);
+  reset();point=null;start=lastSample=null;
+  for(const m of [A,B])if(m){m.x0=m.x;m.y0=m.y}
+  running=true;configure();$('run').textContent='Stop measurement';$('scrub').disabled=true;notice('Recording displacement…');
+  try{await vid.play()}catch{finish('Playback failed. Try another video.',true)}
+};
+$('scrub').oninput=()=>{A=B=point=null;reset();vid.currentTime=+$('scrub').value;notice('Choose a target on the new frame.')};
+$('clear').onclick=()=>{if(running)finish('Stopped.');reset();notice('Trace cleared.')};
+$('remove').onclick=()=>{B=null;reset();select('target');notice('Reference removed.')};
+for(const id of ['target','reference','ruler'])$(id).onclick=()=>{select(id);notice(id==='ruler'?'Tap the first end of a known length.':'Tap the '+id+' on the image.')};
+$('example').onclick=$('stop').onclick=demo;
+$('preset').onchange=demoRun;$('axis').onchange=()=>draw();$('scale').oninput=()=>{if(!$('scale').validity.valid){$('scale').reportValidity();$('export').disabled=$('pin').disabled=true}else draw()};
+$('pin').onclick=pin;$('forget').onclick=()=>{base=null;draw()};
+$('compareDemo').onclick=()=>{$('preset').value='6';demoRun();pin();$('preset').value='1.5';demoRun()};
+$('open').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.files[0];if(f)connect(f);e.target.value=''};
+$('camera').onclick=()=>connect();
+$('export').onclick=()=>{
+  const s=+$('scale').value||1,u=$('scale').value?'mm':'px';
+  const csv=['source,time_s,x_'+u+',y_'+u+',match,reference',...rows.map(r=>[mode,r.t,(r.x/s).toFixed(6),(r.y/s).toFixed(6),r.q.toFixed(4),!!B].join(','))].join('\n');
+  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='driftscope-'+mode+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+};
+window.addEventListener('resize',()=>draw());window.addEventListener('pagehide',release);window.addEventListener('pageshow',e=>{if(e.persisted)demo()});
+demo();
+</script></html>
